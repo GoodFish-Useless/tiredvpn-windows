@@ -1,0 +1,20 @@
+# Local build output
+build/bin/*
+!build/bin/.gitkeep
+build/debug-*.txt
+/dist/
+build/windows/installer/tmp/
+*.syso
+frontend/wailsjs/
+
+# Local runtime data and tool artefacts
+.devdata/
+.toolchain/
+.build/
+*.log
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

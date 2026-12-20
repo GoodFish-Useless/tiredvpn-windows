@@ -1,0 +1,14 @@
+sni,mechanism,ccs_limit,timeout_ms,key_exchange,confidence,path,measured_at,note
+yandex.ru,count,33,0,classic,high,direct,2026-11-29,"33 at 40ms (three runs), 10ms, 20ms, 100ms, 200ms and 500ms; 34 at 5ms - count-based"
+ya.ru,count,33,0,classic,high,direct,2026-11-29,"33 at 40ms (three runs) and 10ms - count-based"
+vk.com,count,34,0,classic,high,direct,2026-11-29,"34 at 40ms (three runs), 36 at 10ms - count-based"
+mail.ru,count,2,0,classic,high,direct,2026-11-29,"2 on six consecutive runs at 40ms, 2 at 10ms; TLS 1.2 donor, CCS is a real protocol message there not middlebox compat"
+sberbank.ru,timeout,0,9500,classic,high,direct,2026-11-29,"no count limit: 248 at 40ms (9.9s), 400 at 10ms and 20ms; 100 at 100ms, 50 at 200ms, 20 at 500ms - cuts on elapsed handshake time near 10s"
+gosuslugi.ru,timeout,0,9500,classic,high,direct,2026-11-29,no count limit: 248 at 40ms (9.9s) but 400 at 10ms - time-based
+tinkoff.ru,count,34,0,classic,high,direct,2026-11-29,"34 at 40ms (three runs) and 10ms - count-based"
+alfabank.ru,count,34,0,classic,medium,direct,2026-11-29,"34 at 40ms (three runs) and 10ms; the 38 outlier of 2026-08-25 did not repeat in four runs, kept medium until it is seen again or explained"
+vtb.ru,timeout,0,9500,classic,high,direct,2026-11-29,no count limit: 248 at 40ms (9.9s) but 400 at 10ms - time-based
+github.com,count,36,0,classic,high,direct,2026-11-29,"35 at 200ms, 34 at 500ms; 44 at 40ms (six runs) and more at faster paces is probe overshoot during the 233ms RTT; limit kept at 36 pending a decision on the slow-pace floor, see the probe log"
+api.github.com,count,36,0,classic,high,direct,2026-11-29,"35 at 200ms, 21 at 500ms (10.5s); 44 at 40ms (six runs) and more at faster paces is probe overshoot during the 233ms RTT; limit kept at 36 pending a decision, see the probe log"
+raw.githubusercontent.com,none,0,0,hybrid,high,direct,2026-11-29,no limit of either kind: 1200 records over 48s accepted without an alert; Fastly
+objects.githubusercontent.com,none,0,0,hybrid,high,direct,2026-11-29,"no limit of either kind: 400 at 40ms and at 10ms, 1200 over 48s; Fastly, same infrastructure as raw"

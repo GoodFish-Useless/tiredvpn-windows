@@ -1,0 +1,19 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "TiredVPN",
+  "outputfilename": "TiredVPN",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "author": {
+    "name": "TiredVPN Windows contributors"
+  },
+  "info": {
+    "companyName": "TiredVPN Community",
+    "productName": "TiredVPN for Windows",
+    "productVersion": "1.11.9",
+    "copyright": "AGPL-3.0-or-later · Based on TiredVPN",
+    "comments": "Native Windows client for TiredVPN. UI inspired by FlClash."
+  }
+}
