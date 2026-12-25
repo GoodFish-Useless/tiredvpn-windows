@@ -82,6 +82,12 @@ body.theme-light {
   box-sizing: border-box;
 }
 
+/* Several components use the HTML hidden attribute; author display rules
+   (e.g. .demo-badge { display:inline-flex }) must not resurrect them. */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   height: 100%;

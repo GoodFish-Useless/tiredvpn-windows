@@ -141,7 +141,7 @@
     if (logs.length > 800) logs.splice(0, logs.length - 800);
   }
 
-  addLog('info', 'TiredVPN 桌面端 1.11.9 已启动（核心 1.11.9）', 46);
+  addLog('info', 'TiredVPN 桌面端 1.11.10 已启动（核心 1.11.9）', 46);
   addLog('info', '正在连接 "Tokyo Edge" — 203.0.113.42:443（proxy 模式，策略 reality）', 36);
   addLog('info', 'Connection pool initialized (max=64)', 35);
   addLog('info', 'Connecting to 203.0.113.42:443 (trying 1 strategies, pinned)', 34);
@@ -158,7 +158,7 @@
 
   let connectedAt = Date.now() - 8040 * 1000;
   const state = {
-    appVersion: '1.11.9',
+    appVersion: '1.11.10',
     coreVersion: '1.11.9',
     runningAsAdmin: false,
     tunAvailable: true,

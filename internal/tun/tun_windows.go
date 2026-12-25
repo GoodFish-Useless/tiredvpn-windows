@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,7 +20,11 @@ import (
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
 
-const ipv6LeakRuleName = "TiredVPN IPv6 Leak Protection"
+const (
+	ipv6LeakRuleName           = "TiredVPN IPv6 Leak Protection"
+	wintunTunnelType           = "TiredVPN"
+	tiredVPNAdapterDescription = "TiredVPN Tunnel"
+)
 
 type winBypassRoute struct {
 	luid    winipcfg.LUID
@@ -73,8 +78,14 @@ func CreateTUN(name string, mtu int) (*TUNDevice, error) {
 	if name == "" {
 		name = "TiredVPN"
 	}
-	wgtun.WintunTunnelType = "TiredVPN"
-	dev, err := wgtun.CreateTUN(name, mtu)
+	wgtun.WintunTunnelType = wintunTunnelType
+	// Wintun may assign a suffixed friendly name ("TiredVPN 1") even when the
+	// requested name is "TiredVPN". Passing the stale requested name again
+	// then creates a second Wintun adapter, leaving the old one's 10.8.0.2
+	// address in place and making the new adapter fail with
+	// ERROR_OBJECT_ALREADY_EXISTS. Look up the real friendly name of our
+	// existing adapter first so Wintun reopens that adapter instead.
+	dev, err := wgtun.CreateTUN(existingTiredVPNAdapterName(name), mtu)
 	if err != nil {
 		return nil, fmt.Errorf("create Wintun adapter (administrator rights and wintun.dll required): %w", err)
 	}
@@ -91,6 +102,15 @@ func CreateTUN(name string, mtu int) (*TUNDevice, error) {
 		mtu:       mtu,
 		atomicMTU: int32(mtu),
 	}
+	if friendly := tiredVPNAdapterFriendlyName(t.luid); friendly != "" {
+		t.name = friendly
+	}
+	// Older releases (or a process killed while a dial was still pending)
+	// could leave more than one TiredVPN adapter behind. Clear addresses and
+	// routes on the other TiredVPN adapters before assigning ours; otherwise
+	// Windows rejects the duplicate 10.8.0.2 entry and a stale default route
+	// can compete with the new tunnel.
+	cleanupStaleTiredVPNAdapters(t.luid)
 	// The adapter is persistent. A previous crash can leave its routes behind
 	// and a dead default route would take the whole machine offline.
 	_ = t.luid.FlushRoutes(windows.AF_INET)
@@ -100,6 +120,124 @@ func CreateTUN(name string, mtu int) (*TUNDevice, error) {
 	removeIPv6BlockRule()
 	log.Info("Created Wintun device: %s (MTU=%d, LUID=%d)", actualName, mtu, uint64(t.luid))
 	return t, nil
+}
+
+func isTiredVPNAdapter(adapter *winipcfg.IPAdapterAddresses) bool {
+	return adapter != nil && strings.EqualFold(strings.TrimSpace(adapter.Description()), tiredVPNAdapterDescription)
+}
+
+func tiredVPNAdapters() []*winipcfg.IPAdapterAddresses {
+	adapters, err := winipcfg.GetAdaptersAddresses(winipcfg.AddressFamily(windows.AF_UNSPEC), winipcfg.GAAFlagDefault)
+	if err != nil {
+		log.Debug("enumerate network adapters: %v", err)
+		return nil
+	}
+	return adapters
+}
+
+// existingTiredVPNAdapterName returns the friendly name Wintun assigned to an
+// existing TiredVPN adapter, if any. Reusing that exact name is what makes
+// WintunCreateAdapter return the existing adapter rather than creating another.
+func existingTiredVPNAdapterName(requested string) string {
+	var suffixed string
+	for _, adapter := range tiredVPNAdapters() {
+		if !isTiredVPNAdapter(adapter) {
+			continue
+		}
+		name := strings.TrimSpace(adapter.FriendlyName())
+		if name == "" {
+			continue
+		}
+		if strings.EqualFold(name, requested) {
+			return name
+		}
+		if suffixed == "" {
+			suffixed = name
+		}
+	}
+	if suffixed != "" {
+		return suffixed
+	}
+	return requested
+}
+
+func tiredVPNAdapterFriendlyName(luid winipcfg.LUID) string {
+	for _, adapter := range tiredVPNAdapters() {
+		if adapter.LUID == luid {
+			return strings.TrimSpace(adapter.FriendlyName())
+		}
+	}
+	return ""
+}
+
+func cleanupStaleTiredVPNAdapters(keep winipcfg.LUID) {
+	for _, adapter := range tiredVPNAdapters() {
+		if adapter.LUID == keep || !isTiredVPNAdapter(adapter) {
+			continue
+		}
+		log.Warn("Cleaning stale TiredVPN adapter state: %s (LUID=%d)", adapter.FriendlyName(), uint64(adapter.LUID))
+		_ = adapter.LUID.FlushRoutes(windows.AF_INET)
+		_ = adapter.LUID.FlushRoutes(windows.AF_INET6)
+		_ = adapter.LUID.FlushIPAddresses(windows.AF_INET)
+		_ = adapter.LUID.FlushIPAddresses(windows.AF_INET6)
+	}
+}
+
+// setIPAddresses applies Windows' own recovery pattern for duplicate unicast
+// addresses: another (usually stale, disconnected) interface holding the same
+// address makes CreateUnicastIpAddressEntry fail with ERROR_OBJECT_ALREADY_EXISTS.
+// Clear stale TiredVPN adapter state and disconnected duplicates, then retry.
+func (t *TUNDevice) setIPAddresses(family winipcfg.AddressFamily, addresses []netip.Prefix) error {
+	err := t.luid.SetIPAddressesForFamily(family, addresses)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS) {
+		return err
+	}
+	log.Warn("Wintun %s: address already exists (family=%d); cleaning stale adapter state and retrying", t.name, family)
+	cleanupStaleTiredVPNAdapters(t.luid)
+	if err = t.luid.SetIPAddressesForFamily(family, addresses); err == nil {
+		return nil
+	}
+	if errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS) {
+		cleanupAddressesOnDisconnectedInterfaces(family, addresses)
+		for _, prefix := range addresses {
+			_ = t.luid.DeleteIPAddress(prefix)
+		}
+		err = t.luid.SetIPAddressesForFamily(family, addresses)
+	}
+	return err
+}
+
+// cleanupAddressesOnDisconnectedInterfaces mirrors the workaround used by
+// WireGuard for Windows for the same Windows error.
+func cleanupAddressesOnDisconnectedInterfaces(family winipcfg.AddressFamily, addresses []netip.Prefix) {
+	if len(addresses) == 0 {
+		return
+	}
+	wanted := make(map[netip.Addr]bool, len(addresses))
+	for _, prefix := range addresses {
+		wanted[prefix.Addr().Unmap()] = true
+	}
+	adapters, err := winipcfg.GetAdaptersAddresses(family, winipcfg.GAAFlagDefault)
+	if err != nil {
+		return
+	}
+	for _, iface := range adapters {
+		if iface.OperStatus == winipcfg.IfOperStatusUp {
+			continue
+		}
+		for address := iface.FirstUnicastAddress; address != nil; address = address.Next {
+			ip, ok := netip.AddrFromSlice(address.Address.IP())
+			if !ok || !wanted[ip.Unmap()] {
+				continue
+			}
+			stale := netip.PrefixFrom(ip, int(address.OnLinkPrefixLength))
+			log.Info("Cleaning stale address %s from disconnected interface %q", stale, iface.FriendlyName())
+			_ = iface.LUID.DeleteIPAddress(stale)
+		}
+	}
 }
 
 func (t *TUNDevice) Name() string { return t.name }
@@ -247,7 +385,7 @@ func (t *TUNDevice) ApplyIPv6LeakBlock() {
 	_ = deleteIPv6BlockRule()
 	cmd := exec.Command("netsh", "advfirewall", "firewall", "add", "rule",
 		"name="+ipv6LeakRuleName, "dir=out", "action=block", "protocol=any",
-		"remoteip=::/0", "enable=yes", "profile=any")
+		"remoteip=::/1,8000::/1", "enable=yes", "profile=any")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		log.Warn("IPv6 leak block: failed to install Windows Firewall rule: %v (%s)", err, string(out))
 		return
@@ -290,7 +428,7 @@ func (t *TUNDevice) EnableDualStack(clientIP6, serverIP6 net.IP) error {
 	addr6 := netip.PrefixFrom(c6.Unmap(), 128)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if err := t.luid.SetIPAddressesForFamily(windows.AF_INET6, []netip.Prefix{addr6}); err != nil {
+	if err := t.setIPAddresses(windows.AF_INET6, []netip.Prefix{addr6}); err != nil {
 		return fmt.Errorf("set IPv6 address: %w", err)
 	}
 	if err := t.configureIPInterfaceLocked(windows.AF_INET6); err != nil {
@@ -379,7 +517,7 @@ func (t *TUNDevice) Configure(localIP, remoteIP net.IP, routes []string) error {
 	t.remoteIP = append(net.IP(nil), remoteIP...)
 	t.routes = append([]string(nil), routes...)
 	addr, _ := netip.AddrFromSlice(local4)
-	if err := t.luid.SetIPAddressesForFamily(windows.AF_INET, []netip.Prefix{netip.PrefixFrom(addr, 32)}); err != nil {
+	if err := t.setIPAddresses(windows.AF_INET, []netip.Prefix{netip.PrefixFrom(addr, 32)}); err != nil {
 		t.mu.Unlock()
 		return fmt.Errorf("set IPv4 address: %w", err)
 	}
@@ -437,7 +575,7 @@ func (t *TUNDevice) UpdateLocalIP(newLocalIP net.IP) error {
 		return nil
 	}
 	addr, _ := netip.AddrFromSlice(ip4)
-	if err := t.luid.SetIPAddressesForFamily(windows.AF_INET, []netip.Prefix{netip.PrefixFrom(addr, 32)}); err != nil {
+	if err := t.setIPAddresses(windows.AF_INET, []netip.Prefix{netip.PrefixFrom(addr, 32)}); err != nil {
 		return fmt.Errorf("replace IPv4 address: %w", err)
 	}
 	t.localIP = append(net.IP(nil), ip4...)

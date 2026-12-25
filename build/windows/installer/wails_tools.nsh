@@ -14,7 +14,7 @@
     !define INFO_PRODUCTNAME "TiredVPN for Windows"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "1.11.9"
+    !define INFO_PRODUCTVERSION "1.11.10"
 !endif
 !ifndef INFO_COPYRIGHT
     !define INFO_COPYRIGHT "AGPL-3.0-or-later · Based on TiredVPN"

@@ -19,7 +19,7 @@ var assets embed.FS
 
 func main() {
 	minimized := hasArg("--minimized")
-	ctrl, err := windowsapp.NewController("", "1.11.9")
+	ctrl, err := windowsapp.NewController("", "1.11.10")
 	if err != nil {
 		log.Printf("TiredVPN: failed to initialise: %v", err)
 		return

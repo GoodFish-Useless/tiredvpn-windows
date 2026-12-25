@@ -2,6 +2,8 @@
 
 > 原生 Windows 客户端：直接复用 [TiredVPN](https://github.com/tiredvpn/tiredvpn) v1.11.9 的 Go 核心逻辑，不再需要 WSL、Linux 二进制或转发的本地端口。界面参考 [FlClash](https://github.com/concord-net/FlClash) 的侧栏、圆角卡片和仪表盘布局。
 
+当前 Windows 外壳版本：**1.11.10**（核心仍为 TiredVPN 1.11.9）。
+
 ![TiredVPN for Windows 仪表盘（深色）](docs/screenshots/dashboard-dark.png)
 
 这是一个独立维护的 Windows 桌面外壳 + Windows 平台适配，不是 TiredVPN 官方发行版。上游在 v1.11.9 明确写着“Windows is not supported”；本项目解决了阻止 Windows 构建和运行的具体问题，并保留上游 AGPL-3.0 许可和完整源码。
@@ -10,9 +12,15 @@
 
 源码在本仓库维护，可直接运行的构建产物在 **[GitHub Releases](https://github.com/GoodFish-Useless/tiredvpn-windows/releases/latest)**：
 
-- `TiredVPN-1.11.9-setup.exe` — Windows 安装包
-- `TiredVPN-1.11.9-portable.zip` — 免安装便携包
+- `TiredVPN-1.11.10-setup.exe` — Windows 安装包
+- `TiredVPN-1.11.10-portable.zip` — 免安装便携包
 - `SHA256SUMS.txt` — 校验和
+
+### v1.11.10 修复
+
+- **TUN 再次连接报 `set IPv4 address: The object already exists`**：Windows 会把 Wintun 适配器友好名改为 `TiredVPN 1`，而旧代码下次仍用 `TiredVPN` 请求复用，结果 Wintun 新建了另一个适配器，旧适配器上的 `10.8.0.2` 和新适配器冲突。现在先查找实际友好名并复用同一适配器，同时清理其他遗留 TiredVPN 适配器的旧地址与路由；遇到 Windows 重复地址错误时还会按 WireGuard for Windows 的方式清理后重试。
+- **IPv6 泄漏阻断规则从未生效**：原命令的 `remoteip=::/0` 被 `netsh advfirewall` 判为无效前缀。现改为覆盖全部 IPv6 的 `remoteip=::/1,8000::/1`。
+- **“界面演示”徽标常显**：`.demo-badge` 的 `display:inline-flex` 覆盖了 HTML `hidden` 属性。已添加全局 `[hidden]{display:none!important}` 并在脚本中同步设置 `style.display`，普通启动不再显示徽标或加载演示数据。
 
 ## 特性
 
@@ -33,7 +41,7 @@
 
 ### 直接运行
 
-1. 从 [Releases](https://github.com/GoodFish-Useless/tiredvpn-windows/releases/latest) 下载并解压 `TiredVPN-1.11.9-portable.zip`，或运行 `TiredVPN-1.11.9-setup.exe`。
+1. 从 [Releases](https://github.com/GoodFish-Useless/tiredvpn-windows/releases/latest) 下载并解压 `TiredVPN-1.11.10-portable.zip`，或运行 `TiredVPN-1.11.10-setup.exe`。
 2. 保持 `TiredVPN.exe` 与 `wintun.dll` 在同一目录——TUN 模式会加载它，仅用本地代理时不需要。
 3. 启动 `TiredVPN.exe`。Windows 10/11 通常自带 WebView2 Runtime；若提示缺失，请安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
 4. 在“配置”页：
@@ -160,7 +168,7 @@ go test ./internal/windowsapp -run TestLiveTiredVPNConnectivity -v -count=1 -tim
 - `go test ./internal/windowsapp`：通过（DPAPI 往返、配置持久化且不含明文密钥、链接解析/导入导出、设置校验、Prometheus 指标解析、出口 IP 解析、嵌入式核心取消后返回、代理模式启动/停止等）。
 - **真实隧道测试**：使用现有 WSL 配置中的一台 TiredVPN 节点（通过环境变量传入，不写入仓库）运行 `TestLiveTiredVPNConnectivity` 通过：REALITY 完成握手并建立复用隧道，经本地 HTTP 代理探测到的出口 IP 与服务器地址一致，随后 `Stop()` 正常返回且进程未退出。
 - **界面检查**：在 Chromium 中加载 `frontend/dist/index.html?demo=1`，逐页检查仪表盘、配置、策略、连接、日志、设置与新建配置弹窗，并验证了连接/断开、主题切换、设置开关+保存、重置等交互。演示模式会显示“界面演示”徽标，普通启动不会加载演示数据。
-- 未在本构建环境内完成的验收：由于当前执行环境不是交互桌面会话且没有管理员权限，Wails/WebView2 窗口和真实 Wintun 数据面无法做端到端 GUI 验收。Wails 窗口与普通用户桌面上的 WebView2 运行时依赖均已构建；TUN 相关路径通过编译、单元级逻辑检查，但仍建议在一台有管理员权限的 Windows 10/11 机器上做首次实机验证（打开 TUN、确认路由与断开清理）。
+- **Windows 实机记录**：用户机器的 v1.11.9 日志确认 Wails/WebView2 窗口正常运行，TUN 模式曾成功完成 Wintun 配置、REALITY 握手和隧道建立。该日志同时暴露了上面 v1.11.10 修复的三个问题；v1.11.10 已重新构建并通过单元测试，但 TUN 的实机复测仍需在有管理员权限的桌面会话里下载新包后完成。
 - 当前执行环境的注册表写入被沙箱拒绝，因此 `sysproxy_windows.go` 的“应用→读回→恢复”测试被跳过（测试代码保留在 `TIREDVPN_TEST_SYSTEM_PROXY=1` 开关后面）；请在有权限的普通桌面上验证系统代理开关。
 
 ## 已知边界
@@ -171,8 +179,8 @@ go test ./internal/windowsapp -run TestLiveTiredVPNConnectivity -v -count=1 -tim
 - TUN 模式需要管理员；同时运行其他会修改默认路由的 VPN 时，路由优先级/绕行路由可能冲突，本项目未实现多 VPN 协调。
 - 不提供自动更新或系统级服务；适合个人桌面使用。公开或局域网监听（`allowLan`）会把本地代理暴露给同网段设备，请只在明白风险时开启。
 - 与上游相同的安全模型：部分抗 DPI 传输是伪装型（camouflage-only，不验证服务器证书），适合绕过阻断而非抵御有主动中间人的定向攻击；对服务器认证有要求时使用 REALITY/原生 uTLS 与 REALITY 服务端认证。请阅读上游的 [`docs/security.md`](https://github.com/tiredvpn/tiredvpn/blob/main/docs/security.md)。
-- Wintun 适配器在异常退出后可能残留持久接口；下次启动会清理本应用适配器上的遗留 IP/路由，但不会主动卸载 Wintun 驱动（这是全局驱动操作，交给系统/用户决定）。
-- 当前构建环境无法启动真实 Wails/WebView2 窗口（详见上一节“测试与验证记录”）。
+- Wintun 适配器在异常退出后可能残留持久接口；v1.11.10 会在下次启动时复用真实的 TiredVPN 适配器，并清理其他遗留 TiredVPN 适配器上的旧地址/路由，但不会主动卸载 Wintun 驱动（这是全局驱动操作，交给系统/用户决定）。
+- 自动化工具环境无法启动真实 Wails/WebView2 窗口；实际窗口的可运行性由用户机器上的上述实机日志确认。
 
 ## 目录结构
 

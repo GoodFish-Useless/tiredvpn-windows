@@ -37,7 +37,7 @@ Copy-Item (Join-Path $wintunDir "WINTUN-LICENSE.txt") (Join-Path $binDir "WINTUN
 
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-$stage = Join-Path $root ".build\portable\TiredVPN-1.11.9"
+$stage = Join-Path $root ".build\portable\TiredVPN-1.11.10"
 if (Test-Path (Join-Path $root ".build\portable")) {
     Remove-Item (Join-Path $root ".build\portable") -Recurse -Force
 }
@@ -51,7 +51,7 @@ Copy-Item (Join-Path $root "THIRD_PARTY_NOTICES.md") $stage -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $stage "docs\screenshots") | Out-Null
 Copy-Item (Join-Path $root "docs\screenshots\*.png") (Join-Path $stage "docs\screenshots") -Force
 
-$zip = Join-Path $dist "TiredVPN-1.11.9-portable.zip"
+$zip = Join-Path $dist "TiredVPN-1.11.10-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 Write-Host "Portable archive: $zip"
@@ -59,7 +59,7 @@ Write-Host "Portable archive: $zip"
 if ($Installer) {
     $installerFile = Get-ChildItem $binDir -Filter "*installer*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $installerFile) { throw "Wails reported success but no installer was found in build/bin" }
-    $target = Join-Path $dist "TiredVPN-1.11.9-setup.exe"
+    $target = Join-Path $dist "TiredVPN-1.11.10-setup.exe"
     Copy-Item $installerFile.FullName $target -Force
     Write-Host "Installer: $target"
 }

@@ -344,7 +344,10 @@
     }
 
     const demoBadge = document.getElementById('demo-badge');
-    if (demoBadge) demoBadge.hidden = !isDemo;
+    if (demoBadge) {
+      demoBadge.hidden = !isDemo;
+      demoBadge.style.display = isDemo ? '' : 'none';
+    }
 
     if (state.route === 'logs' && s.logCount !== state.seenLogCount) state.seenLogCount = s.logCount;
     const logDot = document.getElementById('nav-log-dot');
@@ -1563,7 +1566,7 @@
                   <button class="btn btn-sm" type="button" data-external="https://github.com/concord-net/FlClash">${icon('external')}FlClash 参考</button>
                   <button class="btn btn-sm" type="button" data-external="https://github.com/tiredvpn/tiredvpn/blob/main/LICENSE">${icon('external')}AGPL-3.0 许可</button>
                 </div>
-                <div class="about-meta"><span>核心 ${esc(s.coreVersion || '1.11.9')}</span><span>桌面外壳 1.11.9</span><span>目标 Windows 10/11 x64</span></div>
+                <div class="about-meta"><span>核心 ${esc(s.coreVersion || '1.11.9')}</span><span>桌面外壳 1.11.10</span><span>目标 Windows 10/11 x64</span></div>
               </section>
             </div>
           </div>
@@ -2304,7 +2307,7 @@
     }
   }
 
-  window.__TiredVPNUI = { version: '1.11.9', isDemo, currentPageShellForTests };
+  window.__TiredVPNUI = { version: '1.11.10', isDemo, currentPageShellForTests };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
